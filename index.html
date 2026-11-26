@@ -84,6 +84,7 @@ function resetProgress(){
  lastClockSync=Date.now();saveProgress();render();window.scrollTo(0,0);
 }
 restoreProgress();
+for(const i of state.completed){if(!rooms[i])continue;rooms[i].tasks.forEach((t,j)=>{const k=`${i}-${j}`;if(t.type==='order'&&state.answers[k]===undefined){const v=t.items.map((_,n)=>n);if(isCorrect(t,v))state.answers[k]=v;}});}
 const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function nav(screen){syncClock();state.screen=screen;saveProgress();render();scrollTo(0,0)}function current(){return state.screen==='final'?finale:rooms[state.room].tasks[state.task]}function key(){return state.screen==='final'?'final':`${state.room}-${state.task}`}function getAnswer(){return state.answers[key()]}
 function setAnswer(a){state.answers[key()]=a;saveProgress();render()}
@@ -108,12 +109,14 @@ function toggleMulti(i){let a=Array.isArray(getAnswer())?[...getAnswer()]:[];a=a
 function matchAnswer(i,v){let t=current(),a=Array.isArray(getAnswer())?[...getAnswer()]:Array(t.items.length).fill(-1);a[i]=Number(v);setAnswer(a)}
 function moveOrder(i,d){let t=current(),a=Array.isArray(getAnswer())?[...getAnswer()]:t.items.map((_,i)=>i);[a[i],a[i+d]]=[a[i+d],a[i]];setAnswer(a)}
 function hint(){state.hints++;saveProgress();let t=current();let msg=t.type==='order'?'Identifică prima etapă logică, apoi urmărește consecințele fiecărui pas.':t.type==='match'?'Caută cuvântul sau acțiunea care diferențiază cel mai bine fiecare categorie.':t.type==='multi'?'Alege numai afirmațiile susținute direct de scenariu, nu pe cele doar posibile.':'Compară cu atenție formulările absolute (mereu, automat, exclusiv) cu situația din poveste.';$('feedback').innerHTML=`<div class="feedback hint">💡 ${msg}</div>`;$('hintCount').textContent=`💡 ${state.hints} indicii`}
-function check(){let t=current(),v=getAnswer();if(t.type==='order'&&!Array.isArray(v))v=t.items.map((_,i)=>i);let correct=Array.isArray(t.answer)?Array.isArray(v)&&t.answer.length===v.length&&(t.type==='multi'?[...t.answer].sort().every((x,i)=>x===[...v].sort()[i]):t.answer.every((x,i)=>x===v[i])):t.answer===v;if(!correct){state.errors++;saveProgress()}$('feedback').innerHTML=`<div class="feedback ${correct?'good':'bad'}"><strong>${correct?'✓ Mecanism deblocat!':'✕ Mecanismul rămâne blocat.'}</strong><p>${correct?esc(t.explain):'Verifică indiciile din fragmentul poveștii și compară atent toate variantele. Poți încerca din nou.'}</p>${correct?`<button class="btn" onclick="advance()">${state.screen==='final'?'Deschide pașaportul':'Continuă'} →</button>`:''}</div>`;if(correct){let b=document.querySelector('.panel .btnrow');if(b)b.querySelectorAll('button').forEach(x=>x.disabled=true)}}
-function advance(){if(state.screen==='final'){state.finalDone=true;state.finished=true;nav('win');return}if(state.task<2){state.task++;nav('puzzle')}else{if(!state.completed.includes(state.room))state.completed.push(state.room);state.task=0;nav('cleared')}}
+function isCorrect(t,v){return Array.isArray(t.answer)?Array.isArray(v)&&t.answer.length===v.length&&(t.type==='multi'?[...t.answer].sort().every((x,i)=>x===[...v].sort()[i]):t.answer.every((x,i)=>x===v[i])):t.answer===v;}
+function allCorrect(){return rooms.every((r,i)=>r.tasks.every((t,j)=>isCorrect(t,state.answers[`${i}-${j}`])))&&isCorrect(finale,state.answers.final);}
+function check(){let t=current(),v=getAnswer();if(t.type==='order'&&!Array.isArray(v))v=t.items.map((_,i)=>i);let correct=isCorrect(t,v);if(correct){state.answers[key()]=v;saveProgress();}if(!correct){state.errors++;saveProgress()}$('feedback').innerHTML=`<div class="feedback ${correct?'good':'bad'}"><strong>${correct?'✓ Mecanism deblocat!':'✕ Mecanismul rămâne blocat.'}</strong><p>${correct?esc(t.explain):'Verifică indiciile din fragmentul poveștii și compară atent toate variantele. Poți încerca din nou.'}</p>${correct?`<button class="btn" onclick="advance()">${state.screen==='final'?'Deschide pașaportul':'Continuă'} →</button>`:''}</div>`;if(correct){let b=document.querySelector('.panel .btnrow');if(b)b.querySelectorAll('button').forEach(x=>x.disabled=true)}}
+function advance(){if(!isCorrect(current(),getAnswer()))return;if(state.screen==='final'){if(!allCorrect()){alert('Rezolvă corect toate provocările înainte de finalizare.');nav('map');return;}state.finalDone=true;state.finished=true;nav('win');return}if(state.task<2){state.task++;nav('puzzle')}else{if(!state.completed.includes(state.room))state.completed.push(state.room);state.task=0;nav('cleared')}}
 
 function updateDiplomaName(value){state.name=String(value).slice(0,80);saveProgress();}
 function downloadDiploma(){
- if(!state.finished){alert('Finalizează mai întâi cele șase camere și seiful final.');return;}
+ if(!state.finished||!state.finalDone||!rooms.every((_,i)=>state.completed.includes(i))||!allCorrect()){alert('Diploma poate fi descărcată numai după rezolvarea corectă a tuturor celor 18 provocări și a seifului final.');return;}
  const nameInput=document.getElementById('diplomaStudent');
  if(nameInput)updateDiplomaName(nameInput.value.trim());
  if(!state.name.trim()){alert('Introdu numele și prenumele pentru personalizarea diplomei.');if(nameInput)nameInput.focus();return;}
@@ -138,7 +141,9 @@ function downloadDiploma(){
  c.font='24px Arial';c.fillText('Timp: '+formatTime(2700-state.remaining)+'     Indicii utilizate: '+state.hints,800,793);
  c.fillStyle='#7a6339';c.font='italic 26px Georgia';c.fillText('Învăț • Experimentez • Îmi dezvolt competențele • Evoluez',800,868);
  c.fillStyle='#173b67';c.font='21px Arial';c.fillText('Liceul „Ștefan Procopiu” Vaslui  |  Proiect nr. 101321101',800,955);
- c.font='18px Arial';c.fillText('Data: '+new Date().toLocaleDateString('ro-RO')+'  •  Diplomă educațională simbolică, fără statut oficial Europass',800,1000);
+ const downloadedAt=new Date();
+ c.font='20px Arial';c.fillText('Data descărcării: '+downloadedAt.toLocaleDateString('ro-RO')+'  •  Ora: '+downloadedAt.toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}),800,1000);
+ c.font='18px Arial';c.fillText('Diplomă educațională simbolică, fără statut oficial Europass',800,1033);
  const jpg=atob(canvas.toDataURL('image/jpeg',0.92).split(',')[1]);
  const encoder=new TextEncoder();let chunks=[],offset=0,positions=[0];
  function add(t){let b=typeof t==='string'?encoder.encode(t):t;chunks.push(b);offset+=b.length}
